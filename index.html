@@ -75,46 +75,116 @@ Reservasi menunggu konfirmasi dari pihak RISMUB.
 
 <footer>PANGKAS RAMBUT RISMUB</footer>
 
+
 <script>
-const tanggal=document.getElementById('tanggal');
-const jam=document.getElementById('jam');
+const SERVER_URL = 'https://script.google.com/macros/s/AKfycbycXqEK_GthXPT4je7v17Jl_zS07aHLMJFcGb0K_d__9dQT8QXs945HgG314oOtMi8/exec';
 
-const today=new Date();
-const localToday=new Date(today.getTime()-today.getTimezoneOffset()*60000).toISOString().split('T')[0];
-tanggal.min=localToday;
+const tanggal = document.getElementById('tanggal');
+const jam = document.getElementById('jam');
+const form = document.getElementById('booking');
+const tombol = form.querySelector('button');
 
-for(let m=600;m<=1275;m+=45){
- const h=String(Math.floor(m/60)).padStart(2,'0');
- const min=String(m%60).padStart(2,'0');
- const opt=document.createElement('option');
- opt.value=h+':'+min;
- opt.textContent=h+':'+min;
- jam.appendChild(opt);
+let jadwalTerisi = [];
+
+async function ambilJadwal() {
+  jam.innerHTML = '<option value="">Memuat jadwal...</option>';
+
+  try {
+    const response = await fetch(
+      SERVER_URL + '?action=jadwal'
+    );
+
+    const hasil = await response.json();
+
+    if (!hasil.success) throw new Error('Gagal membaca jadwal');
+
+    jadwalTerisi = hasil.booked;
+    tampilkanJam();
+
+  } catch (error) {
+    jam.innerHTML = '<option value="">Jadwal gagal dimuat</option>';
+    alert('Gagal mengambil jadwal. Periksa koneksi internet.');
+  }
 }
 
-document.getElementById('booking').addEventListener('submit',function(e){
- e.preventDefault();
+function tampilkanJam() {
+  const pilihanLama = jam.value;
+  jam.innerHTML = '<option value="">Pilih waktu reservasi</option>';
 
- const nama=document.getElementById('nama').value.trim();
- const nomor=document.getElementById('nomor').value.trim();
- const t=tanggal.value;
- const j=jam.value;
+  for (let m = 600; m <= 1275; m += 45) {
+    const h = String(Math.floor(m / 60)).padStart(2, '0');
+    const min = String(m % 60).padStart(2, '0');
+    const waktu = h + ':' + min;
 
- if(!nama||!nomor||!t||!j)return;
+    const sudahDipesan = jadwalTerisi.some(item =>
+      item.tanggal === tanggal.value && item.jam === waktu
+    );
 
- const pesan=
- 'Halo RISMUB, saya ingin mengajukan reservasi.%0A%0A'+
- 'Nama: '+encodeURIComponent(nama)+'%0A'+
- 'Nomor WhatsApp: '+encodeURIComponent(nomor)+'%0A'+
- 'Tanggal: '+encodeURIComponent(t)+'%0A'+
- 'Jam: '+encodeURIComponent(j)+'%0A'+
- 'Layanan: POTONG RAMBUT%0A'+
- 'Harga: Rp10.000%0A%0A'+
- 'Mohon konfirmasi ketersediaan jadwal.';
+    const option = document.createElement('option');
+    option.value = waktu;
+    option.textContent = waktu + (sudahDipesan ? ' - SUDAH DIBOOKING' : '');
+    option.disabled = sudahDipesan;
 
- window.open('https://wa.me/6282299750476?text='+pesan,'_blank');
+    jam.appendChild(option);
+  }
+
+  if (pilihanLama) jam.value = pilihanLama;
+}
+
+tanggal.addEventListener('change', tampilkanJam);
+
+tanggal.addEventListener('focus', ambilJadwal);
+
+form.addEventListener('submit', async function(e) {
+  e.preventDefault();
+
+  const data = {
+    nama: document.getElementById('nama').value.trim(),
+    nomor: document.getElementById('nomor').value.trim(),
+    tanggal: tanggal.value,
+    jam: jam.value
+  };
+
+  if (!data.nama || !data.nomor || !data.tanggal || !data.jam) {
+    alert('Lengkapi semua data reservasi.');
+    return;
+  }
+
+  tombol.disabled = true;
+  tombol.textContent = 'MEMPROSES...';
+
+  try {
+    const response = await fetch(SERVER_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'text/plain;charset=utf-8'
+      },
+      body: JSON.stringify(data)
+    });
+
+    const hasil = await response.json();
+
+    if (!hasil.success) {
+      alert(hasil.message);
+      await ambilJadwal();
+      return;
+    }
+
+    alert('Reservasi berhasil diajukan! Silakan tunggu konfirmasi RISMUB.');
+    form.reset();
+    await ambilJadwal();
+
+  } catch (error) {
+    alert('Reservasi belum dapat dipastikan tersimpan. Periksa Google Sheets sebelum mencoba lagi.');
+  } finally {
+    tombol.disabled = false;
+    tombol.textContent = 'RESERVASI SEKARANG';
+  }
 });
+
+ambilJadwal();
 </script>
+
 
 </body>
 </html>
